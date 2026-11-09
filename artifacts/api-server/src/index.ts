@@ -1,7 +1,7 @@
 import "./lib/forceUtc";
 import app from "./app";
 import { logger } from "./lib/logger";
-import { startScheduler } from "./lib/scheduler";
+import { ensureBirthdayPromotionsToday, startScheduler } from "./lib/scheduler";
 import { initWhatsApp, closeWhatsAppClean } from "./services/whatsapp";
 import { startNotificationDeliveryWorker, stopNotificationDeliveryWorker } from "./services/notificationDeliveryWorker";
 import { migrateLegacyWhatsAppQueue } from "./lib/whatsapp-queue";
@@ -51,7 +51,7 @@ process.on("uncaughtException", (err) => {
   _shutdown(1);
 });
 
-app.listen(port, async (err) => {
+const server = app.listen(port, async (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
     process.exit(1);
@@ -72,3 +72,7 @@ app.listen(port, async (err) => {
   }
   startNotificationDeliveryWorker();
 });
+
+// Autoscaled instances can sleep through midnight; the first request of each
+// church day makes sure that day's birthday class moves have happened.
+server.on("request", () => ensureBirthdayPromotionsToday());

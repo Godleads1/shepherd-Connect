@@ -14,6 +14,8 @@ import {
 import { logger } from "./logger";
 import { sendNotification } from "./notify";
 import { cleanupNotificationDeliveryHistory } from "../services/notificationDeliveryWorker";
+import { promoteChildrenByAge } from "../services/agePromotion";
+import { serviceDateAt } from "./serviceTime";
 
 /**
  * Attempt to acquire a named scheduler lock using an atomic DB upsert.
@@ -71,7 +73,43 @@ async function getScheduledUserIds(today: string, slot: "7am" | "10:30am"): Prom
   return new Set(rows.map(r => r.userId));
 }
 
+async function runBirthdayPromotions(reason: "daily" | "catch_up"): Promise<boolean> {
+  // Separate locks so a catch-up shortly before midnight cannot suppress the
+  // daily run. Moves are conditional updates, so an overlap is harmless.
+  if (!await acquireSchedulerLock(`birthday_class_promotion_${reason}`, reason === "daily" ? 60 : 5)) return true;
+  try {
+    const { promoted, noClassAvailable } = await promoteChildrenByAge({ trigger: "birthday_schedule" });
+    logger.info({ reason, promoted: promoted.length, noClassAvailable: noClassAvailable.length },
+      "scheduler: birthday class promotion completed");
+    return true;
+  } catch (err) {
+    logger.error({ err, reason }, "scheduler: birthday class promotion failed");
+    return false;
+  }
+}
+
+let birthdayPromotionDate: string | null = null;
+/**
+ * Runs birthday promotions once per church day on this instance. Called on
+ * startup and on incoming requests, because autoscaled instances may be
+ * asleep (and miss the midnight cron) when a birthday starts.
+ */
+export function ensureBirthdayPromotionsToday(): void {
+  const today = serviceDateAt();
+  if (birthdayPromotionDate === today) return;
+  birthdayPromotionDate = today;
+  void runBirthdayPromotions("catch_up").then(ok => {
+    if (!ok && birthdayPromotionDate === today) birthdayPromotionDate = null;
+  });
+}
+
 export function startScheduler() {
+  // Children move up to the class for their new age on their birthday:
+  // 00:10 WAT (23:10 UTC) daily, plus a once-a-day catch-up on startup and on
+  // the first request of each day.
+  cron.schedule("10 23 * * *", () => { void runBirthdayPromotions("daily"); });
+  ensureBirthdayPromotionsToday();
+
   // Daily bounded retention for terminal delivery coordination and consumed or
   // long-expired one-time SSE tickets. The database lock keeps this singleton
   // across horizontally scaled API instances.

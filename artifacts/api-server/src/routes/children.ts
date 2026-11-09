@@ -14,6 +14,7 @@ import {
   teacherCanReadChild,
 } from "../lib/routeAuthorization";
 import { sendRouteError } from "../lib/httpErrors";
+import { listAgePromotionCandidates, promoteChildrenByAge } from "../services/agePromotion";
 
 const router = Router();
 
@@ -176,6 +177,72 @@ router.post("/children", authMiddleware, async (req, res): Promise<void> => {
   } catch (err) {
     req.log.error({ err }, "Failed to create child");
     sendRouteError(req, res, err, "Failed to create child");
+  }
+});
+
+// Age promotion routes are registered before "/children/:id" so their paths
+// are not swallowed by the numeric child-id route.
+async function describePromotionPlans(plans: Awaited<ReturnType<typeof listAgePromotionCandidates>>) {
+  if (plans.length === 0) return [];
+  const names = await db.select({ id: childrenTable.id, firstName: childrenTable.firstName, lastName: childrenTable.lastName })
+    .from(childrenTable).where(inArray(childrenTable.id, plans.map(p => p.childId)));
+  const nameById = new Map(names.map(n => [n.id, `${n.firstName} ${n.lastName}`]));
+  return plans.map(p => ({ ...p, childName: nameById.get(p.childId) ?? "" }));
+}
+
+router.get("/children/age-out", authMiddleware, requireRoles("super_admin", "admin"), async (req, res): Promise<void> => {
+  try {
+    const plans = await describePromotionPlans(await listAgePromotionCandidates());
+    const band = (c: { id: number; name: string; ageMin: number; ageMax: number }) =>
+      ({ id: c.id, name: c.name, ageMin: c.ageMin, ageMax: c.ageMax });
+    const children = plans.map(p => ({
+      childId: p.childId, childName: p.childName, age: p.age,
+      currentClass: band(p.from), suggestedClass: p.to ? band(p.to) : null,
+    }));
+    res.json({ total: children.length, children });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get aged-out children");
+    sendRouteError(req, res, err, "Failed to get aged-out children");
+  }
+});
+
+router.get("/children/age-out-candidates", authMiddleware, requireRoles("super_admin", "admin"), async (req, res): Promise<void> => {
+  try {
+    const plans = await describePromotionPlans(await listAgePromotionCandidates());
+    res.json({
+      candidates: plans.map(p => ({
+        childId: p.childId, childName: p.childName, age: p.age,
+        currentClassId: p.from.id, currentClassName: p.from.name,
+        suggestedClassId: p.to?.id ?? null, suggestedClassName: p.to?.name ?? null,
+      })),
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get age-out candidates");
+    sendRouteError(req, res, err, "Failed to get age-out candidates");
+  }
+});
+
+router.post("/children/auto-promote", authMiddleware, requireRoles("super_admin", "admin"), async (req, res): Promise<void> => {
+  try {
+    // Omitted childIds promotes every aged-out child; a list limits the move
+    // to exactly the children the admin selected.
+    const raw = (req.body as { childIds?: unknown } | undefined)?.childIds;
+    let childIds: number[] | undefined;
+    if (raw !== undefined) {
+      if (!Array.isArray(raw) || raw.length > 1000 || !raw.every(id => Number.isInteger(id) && id > 0)) {
+        res.status(400).json({ error: "Bad request", message: "childIds must be a list of child IDs" }); return;
+      }
+      childIds = raw as number[];
+    }
+    const outcome = await promoteChildrenByAge({ childIds, actorId: req.user!.userId, trigger: "admin" });
+    res.json({
+      promoted: outcome.promoted.length,
+      results: outcome.promoted.map(r => ({ childId: r.childId, newClass: r.newClass })),
+      noClassAvailable: outcome.noClassAvailable.length,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to auto-promote children");
+    sendRouteError(req, res, err, "Failed to auto-promote children");
   }
 });
 
@@ -350,55 +417,6 @@ router.delete("/children/:id", authMiddleware, async (req, res): Promise<void> =
   } catch (err) {
     req.log.error({ err }, "Failed to delete child");
     sendRouteError(req, res, err, "Failed to delete child");
-  }
-});
-
-router.get("/children/age-out", authMiddleware, requireRoles("super_admin", "admin"), async (req, res): Promise<void> => {
-  try {
-    const children = await db.select().from(childrenTable).where(sql`${childrenTable.currentClassId} IS NOT NULL`);
-    const classes = await db.select().from(classesTable);
-    const classMap = Object.fromEntries(classes.map(c => [c.id, c]));
-    const agedOut = [];
-    for (const child of children) {
-      if (!child.currentClassId) continue;
-      const cls = classMap[child.currentClassId];
-      if (!cls) continue;
-      const dob = new Date(child.dob);
-      const now = new Date();
-      const age = now.getFullYear() - dob.getFullYear() - (now < new Date(now.getFullYear(), dob.getMonth(), dob.getDate()) ? 1 : 0);
-      if (age > cls.ageMax) {
-        const suggestedClass = classes.filter(c => c.id !== cls.id && c.ageMin <= age && c.ageMax >= age && c.serviceSlot === cls.serviceSlot).sort((a, b) => a.ageMin - b.ageMin)[0] || null;
-        agedOut.push({ childId: child.id, childName: `${child.firstName} ${child.lastName}`, age, currentClass: { id: cls.id, name: cls.name, ageMin: cls.ageMin, ageMax: cls.ageMax }, suggestedClass: suggestedClass ? { id: suggestedClass.id, name: suggestedClass.name, ageMin: suggestedClass.ageMin, ageMax: suggestedClass.ageMax } : null });
-      }
-    }
-    res.json({ total: agedOut.length, children: agedOut });
-  } catch (err) {
-    req.log.error({ err }, "Failed to get aged-out children");
-    sendRouteError(req, res, err, "Failed to get aged-out children");
-  }
-});
-
-router.post("/children/auto-promote", authMiddleware, requireRoles("super_admin", "admin"), async (req, res): Promise<void> => {
-  try {
-    // Auto-promote all aged-out children by recalculating their class from DOB
-    const children = await db.select().from(childrenTable).where(sql`${childrenTable.currentClassId} IS NOT NULL`);
-    const classes = await db.select().from(classesTable);
-    const classMap = Object.fromEntries(classes.map(c => [c.id, c]));
-    const results = [];
-    for (const child of children) {
-      if (!child.currentClassId) continue;
-      const age = calcAge(child.dob);
-      const currentClass = classMap[child.currentClassId];
-      if (!currentClass || (age >= currentClass.ageMin && age <= currentClass.ageMax)) continue;
-      const [matchedClass] = classes.filter(c => c.ageMin <= age && c.ageMax >= age).sort((a, b) => a.ageMin - b.ageMin);
-      if (!matchedClass) continue;
-      const [updated] = await db.update(childrenTable).set({ currentClassId: matchedClass.id }).where(eq(childrenTable.id, child.id)).returning();
-      results.push({ childId: child.id, childName: updated ? `${updated.firstName} ${updated.lastName}` : null, newClass: matchedClass.name });
-    }
-    res.json({ promoted: results.length, results });
-  } catch (err) {
-    req.log.error({ err }, "Failed to auto-promote children");
-    sendRouteError(req, res, err, "Failed to auto-promote children");
   }
 });
 

@@ -11,3 +11,4 @@
 - [Bible projection licensing](bible-projection-licensing.md) — API.Bible copyright/abbreviation/FUMS rules and 3-version free-plan limit for TV verses.
 - [Checkout release proof](checkout-release-proof.md) — every release needs family QR/approved helper code or admin-only override; never store codes.
 - [Classroom TV list](tv-playlist.md) — add never changes the TV; Play copies into current media and restarts; list clears daily, 30 max.
+- [Birthday class promotion](birthday-class-promotion.md) — children auto-move up on birthday (Lagos day); request-triggered catch-up is needed on autoscale.
