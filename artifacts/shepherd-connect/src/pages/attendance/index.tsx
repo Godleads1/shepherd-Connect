@@ -105,10 +105,10 @@ export default function Attendance() {
   const isAdmin = user?.role === "admin" || user?.role === "super_admin";
   const { data: staleRaw, refetch: refetchStale } = useQuery({
     queryKey: ["attendance-stale"],
-    queryFn: () => apiGet<any[]>("/attendance/stale"),
+    queryFn: () => apiGet<{ total: number }>("/attendance/stale"),
     enabled: isAdmin,
   });
-  const staleRecords: any[] = Array.isArray(staleRaw) ? staleRaw : [];
+  const staleCount = staleRaw?.total ?? 0;
   const [clearingStale, setClearingStale] = useState(false);
 
   const handleCheckout = async (record: any) => {
@@ -136,7 +136,7 @@ export default function Attendance() {
     setClearingStale(true);
     try {
       const res = await apiPost<{ count: number }>("/attendance/resolve-stale", {});
-      toast({ title: `${res.count} old record${res.count !== 1 ? "s" : ""} closed out`, description: "They are now marked as picked up. No parent notifications were sent." });
+      toast({ title: `${res.count} old record${res.count !== 1 ? "s" : ""} closed out`, description: "They are now marked as picked up and recorded as an admin override. No parent notifications were sent." });
       refetch();
       refetchStale();
     } catch {
@@ -223,7 +223,7 @@ export default function Attendance() {
 
       {/* Staff: confirm all in-transit arrivals across classes in one tap */}
       {/* Admins: stale records from previous days that were never closed out */}
-      {isAdmin && staleRecords.length > 0 && (
+      {isAdmin && staleCount > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center flex-shrink-0">
@@ -231,9 +231,9 @@ export default function Attendance() {
             </div>
             <div>
               <p className="text-sm font-semibold text-amber-900">
-                {staleRecords.length} unresolved record{staleRecords.length !== 1 ? "s" : ""} from previous days
+                {staleCount} unresolved record{staleCount !== 1 ? "s" : ""} from previous days
               </p>
-              <p className="text-xs text-amber-700 mt-0.5">Children still shown as dropped off or in transit from past services. Clearing marks them picked up — no parents are notified.</p>
+              <p className="text-xs text-amber-700 mt-0.5">Children still shown as dropped off, on the way, in class or with a teacher from past services. Clearing marks them picked up as an admin override — no parents are notified.</p>
             </div>
           </div>
           <Button

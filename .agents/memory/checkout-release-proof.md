@@ -12,3 +12,5 @@ Every child release (attendance checkout and custody pickup) must carry server-v
 - A replay of an already-committed operation may omit proof.
 - Helper-code lookup (`verify-otp`) is staff-only.
 - Known open findings left unchanged by user choice: WhatsApp delegate release, and Support being able to approve a helper code then check out.
+
+**Past-day cleanup (user ruling, 2026-11-09):** Admin's "Clear Old Records" button (manual, not automatic) is the one sanctioned proof-less path. It closes in-class/dropped-off/in-transit attendance AND open handovers from past days, as an admin override with a fixed reason, audited per child, with no parent messages. Keep it covering custody episodes; an earlier version closed attendance only and left handovers open.

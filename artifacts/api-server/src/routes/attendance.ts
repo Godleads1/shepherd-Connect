@@ -12,6 +12,7 @@ import { findActiveOtherSlot, stillCheckedInMessage } from "../lib/attendanceGua
 import { createAttendanceNotificationIntents } from "../lib/attendanceNotificationIntents";
 import { CustodyHandoverError, releasePhysicalCustody } from "../services/custodyHandover";
 import { resolvePickupRequestsForCheckout } from "../services/classroomDisplayAlerts";
+import { countStaleRecords, resolveStaleRecords } from "../services/staleAttendanceCleanup";
 import {
   checkoutOperationMatches,
   findBoundCheckoutOperation,
@@ -463,39 +464,25 @@ function todayWAT(): string {
 
 /**
  * GET /attendance/stale
- * Staff view of unresolved records from previous service days —
- * children still marked dropped_off / in_transit after the day ended.
+ * Staff view of children whose records from previous service days were never
+ * closed: attendance still dropped off / in transit / in class, or a custody
+ * handover still requested / accepted. `total` counts child-days.
  */
 router.get("/attendance/stale", authMiddleware, requireRoles("super_admin", "admin", "support", "attendant"), async (_req, res): Promise<void> => {
-  const records = await db.select().from(attendanceTable)
-    .where(and(
-      lt(attendanceTable.serviceDate, todayWAT()),
-      inArray(attendanceTable.status, ["dropped_off", "in_transit"]),
-    ));
-  res.json(await Promise.all(records.map(formatAttendance)));
+  res.json(await countStaleRecords(todayWAT()));
 });
 
 /**
  * POST /attendance/resolve-stale
- * Closes out all stale records from previous days by marking them picked_up.
- * The children clearly went home; the records were just never closed.
+ * Closes out those child-days: attendance becomes picked_up, accepted
+ * handovers are released as an admin override with a fixed reason, requests
+ * that were never accepted are cancelled, and each release is audited.
  * No parent notifications are sent (the pickup happened days ago).
  */
 router.post("/attendance/resolve-stale", authMiddleware, requireRoles("super_admin", "admin"), async (req, res): Promise<void> => {
-  const records = await db.update(attendanceTable)
-    .set({
-      status: "picked_up",
-      checkOutTime: new Date(),
-      checkedOutBy: req.user!.userId,
-    })
-    .where(and(
-      lt(attendanceTable.serviceDate, todayWAT()),
-      inArray(attendanceTable.status, ["dropped_off", "in_transit"]),
-    ))
-    .returning();
-
-  req.log.info({ count: records.length, resolvedBy: req.user!.userId }, "resolve-stale: closed out stale attendance records");
-  res.json({ success: true, count: records.length });
+  const result = await resolveStaleRecords({ actorUserId: req.user!.userId, beforeDate: todayWAT() });
+  req.log.info({ ...result, resolvedBy: req.user!.userId }, "resolve-stale: closed out stale attendance records");
+  res.json({ success: true, count: result.childDays, ...result });
 });
 
 router.put("/attendance/:id/arrive", authMiddleware, requireRoles("super_admin", "admin", "teacher", "support", "attendant"), async (req, res): Promise<void> => {
