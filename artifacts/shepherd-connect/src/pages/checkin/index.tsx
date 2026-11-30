@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { useScanQrCode, useCheckIn, useEscortToClass, useScanFace, useListAttendance, useListPendingCustodyEpisodes, useAcceptCustodyEpisode, useAssistCustodyEpisode, getListPendingCustodyEpisodesQueryKey, checkOut, getCheckoutOperation, type CheckoutReleaseProof } from "@workspace/api-client-react";
+import { useScanQrCode, useCheckIn, useScanFace, useListAttendance, useListPendingCustodyEpisodes, useAcceptCustodyEpisode, useAssistCustodyEpisode, getListPendingCustodyEpisodesQueryKey, checkOut, getCheckoutOperation, type CheckoutReleaseProof } from "@workspace/api-client-react";
 import { Input } from "@/components/ui/input";
 import { AlertTriangle, CheckCircle, QrCode, Scan, Truck, ShieldCheck, Users, Camera, WifiOff, Upload, HandHelping, Music, Send, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -103,7 +103,6 @@ export default function CheckIn() {
 
   const scanMutation = useScanQrCode();
   const checkInMutation = useCheckIn();
-  const escortMutation = useEscortToClass();
   const scanFaceMutation = useScanFace();
 
   const today = watServiceDateAt();
@@ -434,7 +433,7 @@ export default function CheckIn() {
     try {
       await checkInForSlots(child.id, child.currentClass.id, slot);
       const label = slot === "both" ? "both services" : slot === "7am" ? "1st service" : "2nd service";
-      toast({ title: "Checked In", description: `${child.firstName} checked in for ${label}. Assign an escort to take them to class.` });
+      toast({ title: "Checked In", description: `${child.firstName} checked in for ${label}. Their teacher will confirm when they arrive in class.` });
       refetchAttendance();
     } catch (e: any) {
       toast({ variant: "destructive", title: "Check In Failed", description: e?.data?.message ?? e?.message });
@@ -470,17 +469,7 @@ export default function CheckIn() {
       toast({ title: `${done} of ${eligible.length} children accepted`, description: "The class TVs have been alerted." });
       return;
     }
-    toast({ title: `${done} of ${eligible.length} children checked in`, description: "Assign escorts to take them to their classes." });
-  };
-
-  const handleEscort = async (id: number, childName: string) => {
-    try {
-      await escortMutation.mutateAsync({ id });
-      toast({ title: "Escort Started", description: `${childName} is now in transit to class.` });
-      refetchAttendance();
-    } catch {
-      toast({ variant: "destructive", title: "Already escorted or not in dropped-off state" });
-    }
+    toast({ title: `${done} of ${eligible.length} children checked in`, description: "Teachers will confirm each arrival in class." });
   };
 
   const clearScan = () => { setScanResult(null); setScannedFamilyQr(null); setFaceMatched(false); setChildSlots({}); };
@@ -509,7 +498,6 @@ export default function CheckIn() {
   };
 
   const droppedOff = attendanceList.filter((a: any) => a.status === "dropped_off");
-  const inTransit  = attendanceList.filter((a: any) => a.status === "in_transit");
 
   return (
     <div className="flex flex-col items-center max-w-4xl mx-auto py-8">
@@ -615,56 +603,6 @@ export default function CheckIn() {
                   : <><Send className="w-4 h-4" /> Praise is done — send all {droppedOff.length > 0 ? `${droppedOff.length} ` : ""}to class</>}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Transit/dropped-off live strip */}
-      {(droppedOff.length > 0 || inTransit.length > 0) && (
-        <div className="w-full bg-white rounded-2xl border border-amber-200 mb-6 overflow-hidden shadow-sm">
-          <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
-            <p className="text-sm font-bold text-amber-700 flex items-center gap-2">
-              <Truck className="w-4 h-4" /> Live Escort Queue
-            </p>
-            <div className="flex gap-2 text-xs font-semibold">
-              {droppedOff.length > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">{droppedOff.length} waiting escort</span>}
-              {inTransit.length > 0 && <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{inTransit.length} in transit</span>}
-            </div>
-          </div>
-          <div className="divide-y divide-gray-100">
-            {[...droppedOff, ...inTransit].map((a: any) => (
-              <div key={a.id} className="px-4 py-3 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold text-white flex-shrink-0"
-                  style={{ background: a.status === "in_transit" ? "#1d4ed8" : "#d97706" }}>
-                  {a.child?.firstName?.[0]}{a.child?.lastName?.[0]}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-gray-900 text-sm truncate">{a.child?.firstName} {a.child?.lastName}</p>
-                  <p className="text-xs text-gray-500 truncate">{a.class?.name}</p>
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold"
-                    style={a.status === "in_transit"
-                      ? { background: "#dbeafe", color: "#1d4ed8" }
-                      : { background: "#fef3c7", color: "#d97706" }}>
-                    {a.status === "in_transit" ? "In Transit" : "Waiting Escort"}
-                  </span>
-                  {a.status === "dropped_off" && (
-                    <button
-                      onClick={() => handleEscort(a.id, a.child?.firstName)}
-                      disabled={escortMutation.isPending}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 disabled:opacity-60"
-                      style={{ background: "#1e3a8a", color: "white" }}
-                    >
-                      <Truck className="w-3 h-3 inline mr-1" /> Escort
-                    </button>
-                  )}
-                  {a.status === "in_transit" && (
-                    <CheckCircle className="w-5 h-5 text-green-400" />
-                  )}
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       )}
