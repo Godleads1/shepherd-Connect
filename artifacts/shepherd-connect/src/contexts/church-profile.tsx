@@ -96,6 +96,9 @@ export function ChurchProfileProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch { /* storage unavailable */ }
     const root = document.documentElement;
     root.style.setProperty("--rccg-blue", profile.brandColor);
+    // The sign-in page keeps its original navy unless the church chose its own colour.
+    if (profile.brandColor !== DEFAULT_CHURCH_PROFILE.brandColor) root.style.setProperty("--church-brand", profile.brandColor);
+    else root.style.removeProperty("--church-brand");
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", profile.brandColor);
   }, [profile]);
 

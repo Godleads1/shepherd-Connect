@@ -263,7 +263,7 @@ export default function Notifications() {
 
                 {notif.type === "pre_dismissal" && (() => {
                   const meta = (() => { try { return JSON.parse(notif.metadataJson || "{}"); } catch { return {}; } })();
-                  const address = meta.pickupAddress || `${churchProfileSnapshot().churchName}, ${churchProfileSnapshot().address}`;
+                  const address = meta.pickupAddress || [churchProfileSnapshot().churchName, churchProfileSnapshot().address].filter(Boolean).join(", ");
                   const mapsLink = meta.mapsLink || "https://maps.app.goo.gl/uvgtpVETsCeqkzmDA";
                   return (
                     <div className="mt-3 flex items-center justify-between gap-3 px-4 py-3 rounded-xl"

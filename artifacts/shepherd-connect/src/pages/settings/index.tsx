@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { churchProfileSnapshot } from "@/contexts/church-profile";
+import { churchProfileSnapshot, serviceShortLabel } from "@/contexts/church-profile";
 
 type WaStatus = "disconnected" | "connecting" | "pairing_code_ready" | "qr_ready" | "connected";
 
@@ -480,7 +480,7 @@ function HallSessionCard() {
                           slot === s ? "bg-purple-600 text-white" : "bg-white text-gray-500 hover:bg-gray-50",
                         )}
                       >
-                        {s === "both" ? "Both" : s === "7am" ? "1st (7am)" : "2nd (10:30am)"}
+                        {s === "both" ? "Both" : `${s === "7am" ? "1st" : "2nd"} (${serviceShortLabel(s, churchProfileSnapshot())})`}
                       </button>
                     ))}
                   </div>

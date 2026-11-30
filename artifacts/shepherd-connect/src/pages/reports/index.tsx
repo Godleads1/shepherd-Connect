@@ -163,7 +163,7 @@ function exportBuilderPdf(title: string, columns: string[], rows: string[][], me
 <body>
   <div class="header">
     <div class="header-org">THE REDEEMED CHRISTIAN CHURCH OF GOD</div>
-    <div class="header-title">Shepherd Connect — ${churchProfileSnapshot().churchShortName}, ${churchProfileSnapshot().locality}</div>
+    <div class="header-title">Shepherd Connect — ${[churchProfileSnapshot().churchShortName, churchProfileSnapshot().locality].filter(Boolean).join(", ")}</div>
     <div class="header-tagline">Safe. Known. Celebrated.</div>
   </div>
 

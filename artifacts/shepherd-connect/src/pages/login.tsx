@@ -11,7 +11,7 @@ import { Mail, Lock, Loader2, Globe, ChevronDown, Eye, EyeOff, ShieldCheck, Arro
 import { apiPost } from "@/lib/api-call";
 import { ChurchLogoImg, useChurchProfile, useIsDefaultChurch } from "@/contexts/church-profile";
 
-const LOGO_NAVY  = "#1a237e";
+const LOGO_NAVY  = "var(--church-brand, #1a237e)";
 const LOGO_GREEN = "#1b5e20";
 
 const loginSchema = z.object({
@@ -305,7 +305,7 @@ export default function Login() {
         <h1 style={{ fontFamily: "'Playfair Display', serif", color: "#0a0f1e" }} className="text-4xl font-bold leading-tight">
           Shepherd Connect
         </h1>
-        <p className="mt-1 text-sm tracking-wide font-medium" style={{ color: LOGO_NAVY }}>{isDefaultChurch ? t.tagline : `${church.churchShortName} — ${church.locality}`}</p>
+        <p className="mt-1 text-sm tracking-wide font-medium" style={{ color: LOGO_NAVY }}>{isDefaultChurch ? t.tagline : [church.churchShortName, church.locality].filter(Boolean).join(" — ")}</p>
         <p className="mt-1 text-xs italic" style={{ color: "#64748b" }}>{t.motto}</p>
       </div>
 
@@ -589,7 +589,7 @@ export default function Login() {
         </div>
       )}
 
-      <p className="slide-up-delay-3 mt-8 text-xs z-10 text-center" style={{ color: "#94a3b8" }}>{isDefaultChurch ? t.footer : `© ${new Date().getFullYear()} ${church.ministryName}, ${church.churchShortName} · ${church.locality}`}</p>
+      <p className="slide-up-delay-3 mt-8 text-xs z-10 text-center" style={{ color: "#94a3b8" }}>{isDefaultChurch ? t.footer : `© ${new Date().getFullYear()} ${church.ministryName}, ${church.churchShortName}${church.locality ? ` · ${church.locality}` : ""}`}</p>
     </div>
   );
 }

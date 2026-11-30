@@ -32,6 +32,18 @@ describe("church profile", () => {
     expect(publicChurchProfile(deploymentProfile)).not.toHaveProperty("emailFrom");
   });
 
+  it("never shows the original church's address, map, logo or denomination for another church", async () => {
+    Object.assign(process.env, { CHURCH_NAME: "Grace Chapel Ikeja", APP_URL: "https://grace.example.org" });
+    const { deploymentProfile } = await import("../lib/churchProfile");
+    expect(deploymentProfile.denominationName).toBe("");
+    expect(deploymentProfile.locality).toBe("");
+    expect(deploymentProfile.address).toBe("");
+    expect(deploymentProfile.logoUrl).toBe("/branding/logo.png");
+    expect(deploymentProfile.emailLogoUrl).toBe("https://grace.example.org/branding/logo.png");
+    expect(deploymentProfile.mapsUrl).toContain("Grace%20Chapel%20Ikeja");
+    expect(JSON.stringify(deploymentProfile)).not.toMatch(/RCCG|Victoria Island|uvgtpVETsCeqkzmDA/);
+  });
+
   it("ignores an invalid service time instead of breaking the schedule", async () => {
     process.env.SERVICE_1_START = "25:99";
     const { deploymentProfile } = await import("../lib/churchProfile");

@@ -26,7 +26,7 @@ async function getPickupLocation(): Promise<{ pickupAddress: string; mapsLink: s
     const row = rows[0];
     if (row) {
       return {
-        pickupAddress: `${row.churchName}, ${row.address}`,
+        pickupAddress: [row.churchName, row.address].filter(Boolean).join(", "),
         mapsLink: row.mapsUrl,
       };
     }
@@ -34,7 +34,7 @@ async function getPickupLocation(): Promise<{ pickupAddress: string; mapsLink: s
     // fall through to defaults
   }
   return {
-    pickupAddress: `${LOCATION_DEFAULTS.churchName}, ${LOCATION_DEFAULTS.address}`,
+    pickupAddress: [LOCATION_DEFAULTS.churchName, LOCATION_DEFAULTS.address].filter(Boolean).join(", "),
     mapsLink: LOCATION_DEFAULTS.mapsUrl,
   };
 }

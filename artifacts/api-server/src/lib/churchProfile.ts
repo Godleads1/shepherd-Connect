@@ -22,24 +22,43 @@ function hhmm(name: string, fallback: string): string {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : fallback;
 }
 
+/**
+ * True when this deployment is the original church (no CHURCH_NAME set). Any
+ * other church never falls back to the original church's address, map link,
+ * denomination or logo, even if its settings file leaves them out.
+ */
+export const isOriginalChurch = !process.env.CHURCH_NAME?.trim();
+const original = (value: string, otherwise = "") => (isOriginalChurch ? value : otherwise);
+
+const appUrl = env("APP_URL", "https://shepherdconnect.intelyticslimited.com").replace(/\/+$/, "");
+const churchName = env("CHURCH_NAME", "RCCG City of David");
+const address = env("CHURCH_ADDRESS", original("Victoria Island, Lagos"));
+const logoUrl = env("CHURCH_LOGO_URL", original("/rccg-logo-new.png", "/branding/logo.png"));
+
 export const deploymentProfile = {
   appName: env("APP_NAME", "Shepherd Connect"),
-  churchName: env("CHURCH_NAME", "RCCG City of David"),
+  churchName,
   churchShortName: env("CHURCH_SHORT_NAME", "City of David"),
   /** Full denomination name shown above the logo on the sign-in page (empty to hide). */
-  denominationName: env("CHURCH_DENOMINATION", "THE REDEEMED CHRISTIAN CHURCH OF GOD"),
-  ministryName: env("CHURCH_MINISTRY_NAME", "Junior Church"),
-  locality: env("CHURCH_LOCALITY", "Victoria Island"),
-  address: env("CHURCH_ADDRESS", "Victoria Island, Lagos"),
-  mapsUrl: env("CHURCH_MAPS_URL", "https://maps.app.goo.gl/uvgtpVETsCeqkzmDA"),
+  denominationName: env("CHURCH_DENOMINATION", original("THE REDEEMED CHRISTIAN CHURCH OF GOD")),
+  ministryName: env("CHURCH_MINISTRY_NAME", original("Junior Church", "Children's Church")),
+  locality: env("CHURCH_LOCALITY", original("Victoria Island")),
+  address,
+  mapsUrl: env("CHURCH_MAPS_URL", original(
+    "https://maps.app.goo.gl/uvgtpVETsCeqkzmDA",
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([churchName, address].filter(Boolean).join(", "))}`,
+  )),
   tagline: env("CHURCH_TAGLINE", "Safe. Known. Celebrated."),
   /** Logo shown in the web app (path on the web app or absolute URL). */
-  logoUrl: env("CHURCH_LOGO_URL", "/rccg-logo-new.png"),
+  logoUrl,
   /** Logo in emails; must be an absolute URL that email clients can load. */
-  emailLogoUrl: env("CHURCH_EMAIL_LOGO_URL", "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/RCCG_logo.png/120px-RCCG_logo.png"),
+  emailLogoUrl: env("CHURCH_EMAIL_LOGO_URL", original(
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/RCCG_logo.png/120px-RCCG_logo.png",
+    /^https?:\/\//.test(logoUrl) ? logoUrl : `${appUrl}${logoUrl}`,
+  )),
   brandColor: env("CHURCH_BRAND_COLOR", "#1e3a8a"),
   /** Public web address of this church's app, without a trailing slash. */
-  appUrl: env("APP_URL", "https://shepherdconnect.intelyticslimited.com").replace(/\/+$/, ""),
+  appUrl,
   emailFrom: env("EMAIL_FROM", "Shepherd Connect <noreply@shepherdconnect.intelyticslimited.com>"),
   /** Start times (24h, church local time) used to schedule reminders and checks. */
   service1Start: hhmm("SERVICE_1_START", "07:00"),
