@@ -8,15 +8,16 @@ import {
   UpdateNotificationPreferencesResponse,
 } from "@workspace/api-zod";
 import { authMiddleware, requireRoles } from "../middlewares/auth";
+import { deploymentProfile } from "../lib/churchProfile";
 import { pushToUsers, pushToRole } from "../services/push";
 import { pushEventToUsers } from "../lib/sse";
 import { createNotificationDelivery } from "../services/notificationOutbox";
 import { runRateLimitedAudienceOperation } from "../lib/rateLimitedAudienceOperation";
 
 const LOCATION_DEFAULTS = {
-  churchName: "RCCG City of David",
-  address: "Victoria Island, Lagos",
-  mapsUrl: "https://maps.app.goo.gl/uvgtpVETsCeqkzmDA",
+  churchName: deploymentProfile.churchName,
+  address: deploymentProfile.address,
+  mapsUrl: deploymentProfile.mapsUrl,
 };
 
 async function getPickupLocation(): Promise<{ pickupAddress: string; mapsLink: string }> {
@@ -25,7 +26,7 @@ async function getPickupLocation(): Promise<{ pickupAddress: string; mapsLink: s
     const row = rows[0];
     if (row) {
       return {
-        pickupAddress: `${row.churchName}, ${row.address}`,
+        pickupAddress: [row.churchName, row.address].filter(Boolean).join(", "),
         mapsLink: row.mapsUrl,
       };
     }
@@ -33,7 +34,7 @@ async function getPickupLocation(): Promise<{ pickupAddress: string; mapsLink: s
     // fall through to defaults
   }
   return {
-    pickupAddress: `${LOCATION_DEFAULTS.churchName}, ${LOCATION_DEFAULTS.address}`,
+    pickupAddress: [LOCATION_DEFAULTS.churchName, LOCATION_DEFAULTS.address].filter(Boolean).join(", "),
     mapsLink: LOCATION_DEFAULTS.mapsUrl,
   };
 }
